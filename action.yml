@@ -1,0 +1,122 @@
+name: 'Lenzora Visual Regression Check'
+description: 'Capture live staging or preview URLs and run deterministic visual + DOM causal regression checks via Lenzora.'
+author: 'Lenzora'
+branding:
+  icon: 'eye'
+  color: 'blue'
+
+inputs:
+  api-url:
+    description: 'Lenzora API base URL'
+    required: false
+    default: 'https://lenzora.app'
+  api-token:
+    description: 'Lenzora API bearer token (store in GitHub Secrets as LENZORA_API_TOKEN)'
+    required: true
+  organization-id:
+    description: 'Lenzora organization ID'
+    required: true
+  project-id:
+    description: 'Lenzora project ID'
+    required: true
+  mode:
+    description: 'Verification mode: single-url or multi-page'
+    required: false
+    default: 'single-url'
+  target-url:
+    description: 'Live staging or PR preview URL to verify (required when mode is single-url)'
+    required: false
+    default: ''
+  target-base-origin:
+    description: 'Candidate base origin for multi-page verification against project baseline (required when mode is multi-page)'
+    required: false
+    default: ''
+  viewport:
+    description: 'Viewport dimensions (WIDTHxHEIGHT)'
+    required: false
+    default: '1280x800'
+  wp-cache-bypass:
+    description: 'Append ?nocache=1 for WordPress/WooCommerce cache-bypass captures'
+    required: false
+    default: 'false'
+  fail-on-regression:
+    description: 'Fail the GitHub Actions step when visual regressions are detected'
+    required: false
+    default: 'true'
+  create-baseline-if-missing:
+    description: 'Promote the first capture as the project baseline when no baseline exists yet'
+    required: false
+    default: 'true'
+  timeout-seconds:
+    description: 'Maximum time in seconds to wait for verification completion (30-900)'
+    required: false
+    default: '300'
+  poll-interval-seconds:
+    description: 'Initial polling interval in seconds (2-30, exponential backoff capped at 15s)'
+    required: false
+    default: '5'
+  comment-on-pr:
+    description: 'Post or update a single summary comment on pull requests'
+    required: false
+    default: 'true'
+  github-token:
+    description: 'GitHub token used to post or update PR summary comments'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  verification-id:
+    description: 'Lenzora verification ID'
+    value: ${{ steps.verify.outputs.verification-id }}
+  snapshot-id:
+    description: 'Created Lenzora snapshot ID'
+    value: ${{ steps.verify.outputs.snapshot-id }}
+  comparison-id:
+    description: 'Created Lenzora comparison ID'
+    value: ${{ steps.verify.outputs.comparison-id }}
+  verdict:
+    description: 'Terminal verification verdict (PASS, REGRESSION, BASELINE_CREATED, FAILED)'
+    value: ${{ steps.verify.outputs.verdict }}
+  status:
+    description: 'Terminal verification state (alias of terminal state for backward compatibility)'
+    value: ${{ steps.verify.outputs.status }}
+  diff-percentage:
+    description: 'Pixel/visual diff percentage reported by Lenzora'
+    value: ${{ steps.verify.outputs.diff-percentage }}
+  change-count:
+    description: 'Total visual/DOM change count reported by Lenzora'
+    value: ${{ steps.verify.outputs.change-count }}
+  workspace-url:
+    description: 'Direct link to the Lenzora comparison workspace'
+    value: ${{ steps.verify.outputs.workspace-url }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Verify with Lenzora
+      id: verify
+      shell: bash
+      env:
+        INPUT_API_URL: ${{ inputs.api-url }}
+        INPUT_API_TOKEN: ${{ inputs.api-token }}
+        INPUT_ORGANIZATION_ID: ${{ inputs.organization-id }}
+        INPUT_PROJECT_ID: ${{ inputs.project-id }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_TARGET_URL: ${{ inputs.target-url }}
+        INPUT_TARGET_BASE_ORIGIN: ${{ inputs.target-base-origin }}
+        INPUT_VIEWPORT: ${{ inputs.viewport }}
+        INPUT_WP_CACHE_BYPASS: ${{ inputs.wp-cache-bypass }}
+        INPUT_FAIL_ON_REGRESSION: ${{ inputs.fail-on-regression }}
+        INPUT_CREATE_BASELINE_IF_MISSING: ${{ inputs.create-baseline-if-missing }}
+        INPUT_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+        INPUT_POLL_INTERVAL_SECONDS: ${{ inputs.poll-interval-seconds }}
+        INPUT_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        if [ -n "${INPUT_API_TOKEN:-}" ]; then
+          printf '::add-mask::%s\n' "$INPUT_API_TOKEN"
+        fi
+        if [ -n "${INPUT_GITHUB_TOKEN:-}" ]; then
+          printf '::add-mask::%s\n' "$INPUT_GITHUB_TOKEN"
+        fi
+        node "${{ github.action_path }}/.github/actions/verify/run.mjs"
